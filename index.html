@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raw Meat Calories</title>
+<meta name="claude:search" content="A phone-friendly calculator that turns the raw weight of beef, chicken or pork into calories. Pick the meat and cut, type grams from a kitchen scale, and it subtracts bone for bone-in cuts using USDA averages or bones you weigh yourself. Looks like a butcher's deli scale label, with a running meal tally. Also called a raw meat calorie counter or meat macro calculator.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#a3201a">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: practical kitchen tool, quick to read with wet hands
+   IDEA: a butcher-counter deli scale and its printed price label
+   PICTURE: the live calorie readout, large, on a scale-display panel
+   COLOUR and TYPE: butcher red band, paper white, charcoal ink; Barlow Condensed numerals, Barlow text
+   LAYOUT: one calm column on phones, readout beside inputs on wide screens */
+:root{color-scheme:light dark;--bg:light-dark(#f7f5f2,#141110);--paper:light-dark(#fff,#1f1a18);--ink:light-dark(#1d1917,#f1ece8);--mute:light-dark(#6b625d,#a89e98);--red:light-dark(#a3201a,#d9443b);--redd:light-dark(#7d1712,#a3201a);--line:light-dark(#e3ddd8,#352d2a);--lcd:light-dark(#1b2a22,#0d1611);--lcdt:#c8f5d2}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--red);color:#fff;padding:18px max(5vw,16px) 16px}
+header h1{margin:0;font-size:clamp(32px,7vw,46px);line-height:1.05;text-wrap:balance}
+header p{margin:4px 0 0;opacity:.9;font-size:15px}
+main{max-width:980px;margin:0 auto;padding:20px max(4vw,14px) 40px;display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:760px){main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.readout{position:sticky;top:16px}}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:18px}
+label{display:block;font-weight:600;font-size:15px;margin:0 0 6px}
+.field{margin-bottom:16px}
+select,input{width:100%;font:inherit;font-size:17px;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:11px 12px;min-height:48px}
+select:focus,input:focus,button:focus-visible{outline:3px solid color-mix(in srgb,var(--red) 55%,transparent);outline-offset:1px;border-color:var(--red)}
+.meats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.meats button{min-height:48px;font:600 17px Barlow,sans-serif;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;cursor:pointer}
+.meats button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+.wrow{display:flex;align-items:center;gap:8px}.wrow input{font-size:26px;font-family:"Barlow Condensed",sans-serif;font-weight:700}.wrow span{font-weight:600;color:var(--mute)}
+.hint{font-size:14px;color:var(--mute);margin:6px 0 0}
+#boneBox[hidden]{display:none}
+</style>
+<header><h1>Raw meat calories</h1><p>Weigh it raw, pick the cut, get the number.</p></header>
+<main>
+<section class="card" aria-label="Inputs">
+  <div class="field"><label id="meatL">Meat</label>
+    <div class="meats" role="group" aria-labelledby="meatL">
+      <button type="button" data-m="chicken">Chicken</button><button type="button" data-m="beef">Beef</button><button type="button" data-m="pork">Pork</button>
+    </div></div>
+  <div class="field"><label for="cut">Cut</label><select id="cut"></select></div>
+  <div class="field"><label for="w">Raw weight</label>
+    <div class="wrow"><input id="w" type="number" inputmode="decimal" min="0" step="1" placeholder="0" autocomplete="off"><span>g</span></div>
+    <p class="hint">Weigh exactly as it'll go in the pan — bone and all.</p></div>
+  <div class="field" id="boneBox"><label for="bones">Bones after eating <span style="font-weight:400;color:var(--mute)">(optional)</span></label>
+    <div class="wrow"><input id="bones" type="number" inputmode="decimal" min="0" step="1" placeholder="use USDA average" autocomplete="off"><span>g</span></div>
+    <p class="hint" id="boneHint"></p></div>
+</section>
+
+<style>
+.readout{display:grid;gap:14px}
+.lcd{background:var(--lcd);color:var(--lcdt);border-radius:14px;padding:18px 20px 16px;box-shadow:inset 0 2px 0 rgba(255,255,255,.06),inset 0 -3px 0 rgba(0,0,0,.35)}
+.lcd .big{font-size:clamp(64px,18vw,104px);line-height:.95;letter-spacing:.01em;text-shadow:0 0 18px rgba(130,255,170,.25);font-variant-numeric:tabular-nums}
+.lcd .unit{font-size:22px;margin-left:6px;opacity:.85}
+.lcd .sub{margin-top:8px;font-size:15px;opacity:.85;font-variant-numeric:tabular-nums}
+.tag{background:var(--paper);border:1px dashed var(--line);border-radius:12px;padding:12px 14px;font-size:15px}
+.tag b{font-weight:600}.tag .note{color:var(--mute);margin-top:6px;font-size:14px}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btn{min-height:48px;padding:0 18px;border-radius:10px;border:0;background:var(--red);color:#fff;font:600 17px Barlow,sans-serif;cursor:pointer;flex:1}
+.btn.ghost{background:transparent;color:var(--red);border:1.5px solid var(--red);flex:0 0 auto}
+.btn:disabled{opacity:.45;cursor:default}
+</style>
+<section class="readout" aria-live="polite">
+  <div class="lcd"><div><span class="big num" id="kcal">0</span><span class="unit num">kcal</span></div><div class="sub" id="math">Enter a weight</div></div>
+  <div class="tag" id="tag"></div>
+  <div class="btns"><button class="btn" id="add" type="button" disabled>Add to meal</button></div>
+</section>
+
+<style>
+.tally h2{margin:0 0 8px;font-size:28px;line-height:1.1;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.tally h2 .num{color:var(--red)}
+.tally ul{list-style:none;margin:0;padding:0}
+.tally li{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.tally li .t{flex:1;font-size:15px}.tally li .t small{display:block;color:var(--mute)}
+.tally li .k{font:700 20px "Barlow Condensed",sans-serif;white-space:nowrap}
+.x{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--mute);font-size:20px;cursor:pointer}
+.empty{color:var(--mute);font-size:15px;margin:4px 0 10px}
+@media(min-width:760px){.tally{grid-column:1/-1}}
+details{grid-column:1/-1;font-size:15px}
+details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.r,th.r{text-align:right;white-space:nowrap}
+</style>
+<section class="card tally">
+  <h2>This meal <span class="num" id="total">0 kcal</span></h2>
+  <p class="empty" id="empty">Add pieces here to total a mixed pan — say two thighs and a breast.</p>
+  <ul id="list"></ul>
+  <div class="btns" style="margin-top:10px"><button class="btn ghost" id="clear" type="button" hidden>Clear meal</button></div>
+</section>
+
+<details class="card"><summary>Where the numbers come from</summary>
+  <p>Calories are per 100 g of the raw <i>edible</i> part (meat, fat and skin as sold, bone removed), mostly from USDA FoodData Central. For bone-in cuts, the bone share is USDA's average "refuse" figure; weigh the bones after eating for an exact number. Marked ~ means the bone share is a rough estimate — weighing the bones is worth it there.</p>
+  <p>Raw weight counts all the fat, including what renders into the pan. If you pour the grease off fatty cuts (bacon, 80/20, belly), you'll eat somewhat less than shown.</p>
+  <div class="scroll"><table><thead><tr><th>Cut</th><th class="r">kcal/100 g</th><th class="r">Bone</th><th>Source</th></tr></thead><tbody id="src"></tbody></table></div>
+</details>
+</main>
+
+<script>
+{
+const D={
+chicken:[
+ {id:'c1',n:'Breast — boneless, skinless',k:120,b:0,s:'USDA SR Legacy, breast meat only, raw'},
+ {id:'c2',n:'Breast — bone-in, skin-on (split)',k:172,b:20,s:'USDA SR 05057, breast meat & skin, raw; bone 20%'},
+ {id:'c3',n:'Thigh — boneless, skinless',k:121,b:0,s:'USDA SR, thigh meat only, raw'},
+ {id:'c4',n:'Thigh — boneless, skin-on',k:221,b:0,s:'USDA SR 05091, thigh meat & skin, raw'},
+ {id:'c5',n:'Thigh — bone-in, skin-on',k:221,b:21,e:1,s:'USDA SR 05091; bone ~21% (estimated from leg & drumstick data)'},
+ {id:'c6',n:'Drumstick — bone-in, skin-on',k:161,b:33,e:1,s:'USDA SR, drumstick meat & skin, raw; bone ~33%'},
+ {id:'c7',n:'Leg quarter — bone-in, skin-on',k:187,b:27,s:'USDA SR 05075, leg meat & skin, raw; bone 27%'},
+ {id:'c8',n:'Wings — whole, flats or drums',k:191,b:46,s:'USDA SR 05100, wing meat & skin, raw; bone 46%'},
+ {id:'c9',n:'Ground chicken',k:143,b:0,s:'USDA SR, ground chicken, raw'}],
+beef:[
+ {id:'b1',n:'Ground 95/5',k:137,b:0,s:'USDA SR, ground beef 95% lean, raw'},
+ {id:'b2',n:'Ground 93/7',k:152,b:0,s:'USDA SR (FDC 173110), raw'},
+ {id:'b3',n:'Ground 90/10',k:176,b:0,s:'USDA SR, ground beef 90% lean, raw'},
+ {id:'b4',n:'Ground 85/15',k:215,b:0,s:'USDA SR (FDC 171796), raw'},
+ {id:'b5',n:'Ground 80/20',k:254,b:0,f:1,s:'USDA SR (FDC 174036), raw'},
+ {id:'b6',n:'Ground 75/25',k:293,b:0,f:1,s:'USDA SR, ground beef 75% lean, raw'},
+ {id:'b7',n:'Ground 70/30',k:332,b:0,f:1,s:'USDA SR, ground beef 70% lean, raw'},
+ {id:'b8',n:'Ribeye steak — boneless',k:253,b:0,f:1,s:'USDA SR (FDC 173393), lip-on, 1/8" trim, Choice'},
+ {id:'b9',n:'NY strip — boneless',k:205,b:0,s:'USDA SR, top loin, lip-on, 1/8" trim, Choice'},
+ {id:'b10',n:'Top sirloin steak',k:214,b:0,s:'USDA SR 13931, 1/8" trim, Choice'},
+ {id:'b11',n:'Filet / tenderloin (trimmed)',k:144,b:0,s:'USDA Foundation (FDC 2727573), from protein & fat'},
+ {id:'b12',n:'Flank steak',k:155,b:0,s:'USDA SR, 0" trim, all grades'},
+ {id:'b13',n:'Chuck roast — boneless',k:202,b:0,s:'USDA SR, under-blade pot roast, 0" trim, Choice'},
+ {id:'b14',n:'Brisket — whole, trimmed',k:251,b:0,f:1,s:'USDA SR (FDC 168664), 1/8" trim'}],
+pork:[
+ {id:'p1',n:'Tenderloin',k:120,b:0,s:'USDA SR, loin tenderloin, lean & fat, raw'},
+ {id:'p2',n:'Loin chop — boneless',k:144,b:0,s:'USDA SR, top loin chops, lean & fat, raw'},
+ {id:'p3',n:'Loin chop — bone-in',k:191,b:15,e:1,s:'UK CoFID, loin chops raw lean & fat; bone ~15%'},
+ {id:'p4',n:'Shoulder / Boston butt — boneless',k:186,b:0,s:'USDA SR, Boston butt blade, lean & fat, raw'},
+ {id:'p5',n:'Ground pork',k:263,b:0,f:1,s:'USDA SR 10219, ground pork, raw'},
+ {id:'p6',n:'Spare ribs / St. Louis',k:277,b:30,f:1,s:'USDA SR (FDC 167853), raw; bone 30%'},
+ {id:'p7',n:'Baby back ribs',k:224,b:30,e:1,s:'USDA SR 10192, backribs, raw; bone ~30% (estimate)'},
+ {id:'p8',n:'Bacon — raw slices',k:417,b:0,f:1,s:'USDA SR, bacon, unprepared'},
+ {id:'p9',n:'Pork belly',k:518,b:0,f:1,s:'USDA SR, belly, raw'}]};
+const $=q=>document.querySelector(q);
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let st=store.get('rmc-state',{m:'chicken',cut:{}});
+let meal=store.get('rmc-meal',[]);
+const fmt=n=>Math.round(n).toLocaleString();
+const cur=()=>D[st.m].find(c=>c.id===$('#cut').value)||D[st.m][0];
+
+function fillCuts(){
+  $('#cut').innerHTML=D[st.m].map(c=>`<option value="${c.id}">${c.n}</option>`).join('');
+  if(st.cut[st.m]&&D[st.m].some(c=>c.id===st.cut[st.m]))$('#cut').value=st.cut[st.m];
+  document.querySelectorAll('.meats button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===st.m));
+}
+function calc(){
+  const c=cur(),w=parseFloat($('#w').value)||0,bw=parseFloat($('#bones').value);
+  const hasBone=c.b>0,useB=hasBone&&bw>0;
+  $('#boneBox').hidden=!hasBone;
+  $('#boneHint').textContent=hasBone?`Leave blank to use ${c.e?'about ':''}${c.b}% bone. Gnawed bones weigh close enough to raw.`:'';
+  const edible=hasBone?(useB?Math.max(0,w-bw):w*(1-c.b/100)):w;
+  const kc=edible*c.k/100;
+  $('#kcal').textContent=fmt(kc);
+  $('#math').textContent=w?(hasBone?`${fmt(edible)} g edible × ${c.k} kcal/100 g`:`${fmt(w)} g × ${c.k} kcal/100 g`):'Enter a weight';
+  let t=`<b>${c.n}</b> · ${c.k} kcal per 100 g raw`;
+  if(hasBone)t+=useB?` · bone you weighed: ${fmt(bw)} g`:` · bone ${c.e?'~':''}${c.b}% of weight`;
+  if(c.f)t+=`<div class="note">Fatty cut: counts all the fat, including what renders out.</div>`;
+  $('#tag').innerHTML=t;
+  $('#add').disabled=!(w>0);
+  return {c,w,kc};
+}
+function drawMeal(){
+  $('#list').innerHTML=meal.map((i,n)=>`<li><div class="t">${i.n}<small>${fmt(i.g)} g raw</small></div><div class="k">${fmt(i.k)}</div><button class="x" type="button" data-i="${n}" aria-label="Remove ${i.n}">×</button></li>`).join('');
+  $('#total').textContent=fmt(meal.reduce((s,i)=>s+i.k,0))+' kcal';
+  $('#empty').hidden=meal.length>0;$('#clear').hidden=!meal.length;
+  store.set('rmc-meal',meal);
+}
+$('#src').innerHTML=Object.entries(D).map(([m,a])=>a.map(c=>`<tr><td>${m[0].toUpperCase()+m.slice(1)}: ${c.n}</td><td class="r">${c.k}</td><td class="r">${c.b?(c.e?'~':'')+c.b+'%':'—'}</td><td>${c.s}</td></tr>`).join('')).join('');
+
+document.querySelectorAll('.meats button').forEach(b=>b.addEventListener('click',()=>{st.m=b.dataset.m;store.set('rmc-state',st);fillCuts();$('#bones').value='';calc()}));
+$('#cut').addEventListener('change',()=>{st.cut[st.m]=$('#cut').value;store.set('rmc-state',st);$('#bones').value='';calc()});
+$('#w').addEventListener('input',calc);$('#bones').addEventListener('input',calc);
+$('#add').addEventListener('click',()=>{const r=calc();if(!r.w)return;meal.push({n:r.c.n,g:r.w,k:r.kc});drawMeal();$('#w').value='';$('#bones').value='';calc();$('#w').focus()});
+$('#list').addEventListener('click',e=>{const b=e.target.closest('.x');if(!b)return;meal.splice(+b.dataset.i,1);drawMeal()});
+$('#clear').addEventListener('click',()=>{meal=[];drawMeal()});
+fillCuts();calc();drawMeal();
+try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+}
+</script>
+</body>
+</html>
